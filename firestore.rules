@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Allow read/write for authenticated users, but restrict collection access by role flag
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Stocks: only salesmen can create/update/read their own stocks
+    match /stocks/{stockId} {
+      allow create: if request.auth != null && request.auth.token.role == 'salesman';
+      allow update, delete: if request.auth != null && resource.data.salesmanUid == request.auth.uid;
+      allow read: if request.auth != null && request.auth.token.role == 'salesman' && resource.data.salesmanUid == request.auth.uid;
+    }
+
+    // Expenses: only customers can create their expenses; they can read their own
+    match /expenses/{expenseId} {
+      allow create: if request.auth != null && request.auth.token.role == 'customer';
+      allow read: if request.auth != null && resource.data.customerUid == request.auth.uid;
+      allow update, delete: if false; // or add rules if needed
+    }
+  }
+}

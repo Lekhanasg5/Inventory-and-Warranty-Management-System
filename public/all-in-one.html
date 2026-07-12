@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory & Warranty System</title>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-firestore-compat.js"></script>
+    
+    <!-- Tesseract.js for OCR (loaded only when needed) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js" defer></script>
+    <script src="./js/ocr.js" defer></script>
+    
+    <!-- Initialize Firebase -->
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyB0dG4Wc-R5xzdx3ElNxjkoU1f7ef2-Lnk",
+            authDomain: "inventory-bc9ba.firebaseapp.com",
+            projectId: "inventory-bc9ba",
+            storageBucket: "inventory-bc9ba.firebasestorage.app",
+            messagingSenderId: "340014539889",
+            appId: "1:340014539889:web:7dfb0bcde4f840c60ee7d0"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        
+        // Get Firebase services
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+    </script>
+    
+    <!-- Service Worker Registration -->
+    <script type="module">
+        // Register service worker for notifications
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker
+                .register('/firebase-messaging-sw.js')
+                .then(registration => {
+                    console.log('Service Worker registered:', registration);
+                })
+                .catch(err => {
+                    console.error('Service Worker registration failed:', err);
+                });
+        }
+    </script>
+
+    <!-- Link to other pages for direct access if needed -->
+    <link rel="prefetch" href="./customer.html">
+    <link rel="prefetch" href="./shopkeeper.html">
+    <link rel="prefetch" href="./login.html">
+
+    <style>
+        .auth-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #f5f5f5;
+        }
+        .auth-box {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 400px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+        .btn {
+            width: 100%;
+            padding: 12px;
+            background-color: #4285f4;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .btn:hover {
+            background-color: #357abd;
+        }
+        .hidden {
+            display: none;
+        }
+        .text-center {
+            text-align: center;
+        }
+        .switch-form {
+            color: #4285f4;
+            cursor: pointer;
+            margin-top: 15px;
+            text-align: center;
+        }
+        .switch-form:hover {
+            text-decoration: underline;
+        }
+    </style>
+                    await scheduler.addWorker(tesseractWorker);
+                }
+                return tesseractWorker;
+            } catch (error) {
+                console.error('Tesseract initialization error:', error);
+                throw new Error('Failed to initialize text recognition system');
+            }
+        }
+        
+        // Initialize Tesseract when the page loads
+        window.addEventListener('load', () => {
+            initTesseract().catch(error => {
+                console.error('Failed to initialize Tesseract:', error);
+            });
+        });
+
+        // Function to extract dates from text
+        async function extractDatesFromText(text) {
+            // Common date formats
+            const dateFormats = [
+                // DD/MM/YYYY or MM/DD/YYYY
+                /\b(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\b/g,
+                // YYYY/MM/DD
+                /\b(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})\b/g,
+                // Month DD, YYYY
+                /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b/gi,
+                // DD Month YYYY
+                /\b\d{1,2}(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}\b/gi
+            ];
+
+            let dates = [];
+            for (let pattern of dateFormats) {
+                const matches = text.match(pattern) || [];
+                dates.push(...matches);
+            }
+
+            // Convert all found dates to Date objects
+            const validDates = dates.map(dateStr => {
+                try {
+                    // Handle different date formats
+                    dateStr = dateStr.replace(/(?:st|nd|rd|th),?/g, ''); // Remove ordinal indicators
+                    const date = new Date(dateStr);
+                    return isNaN(date) ? null : date;
+                } catch (e) {
+                    return null;
+                }
+            }).filter(date => date !== null);
+
+            // Sort dates chronologically
+            validDates.sort((a, b) => a - b);
+            return validDates;
+        }
+    </script>
+    <style>
+        /* Common Styles */
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            width: 90%;
+            max-width: 1000px;
+            margin: 20px auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        h2, h3 { color: #333; }
+        
+        /* Form Styles */
+        .auth-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .auth-box {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+            width: 350px;
+            text-align: center;
+        }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+        }
+        .btn {
+            padding: 10px 15px;
+            background: #2a81ea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .signup-btn {
+            background: #28a745;
+        }
+        .link {
+            display: block;
+            margin: 15px 0 0 0;
+            color: #2a81ea;
+            font-size: 15px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .link:hover {
+            text-decoration: underline;
+            color: #14569b;
+        }
+        
+        /* Dashboard Styles */
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #eee;
+            border-radius: 8px;
+        }
+        .alert {
+            background: #fff3cd;
+            color: #856404;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .reload-alert {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 5px;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        .stock-item, .warranty-item, .bill-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            align-items: center;
+        }
+        .expense-summary {
+            font-size: 18px;
+            font-weight: bold;
+            color: #28a745;
+        }
+        #camera-preview, #ebill-camera-preview, #warranty-camera-preview {
+            width: 100%;
+            max-height: 300px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- AUTH SECTION -->
+    <div id="auth-section" class="auth-container">
+        <!-- LOGIN FORM -->
+        <div id="login-form" class="auth-box">
+            <h2>Login</h2>
+            <form id="loginForm" onsubmit="return handleLogin(event)">
+                <div id="loginError" class="alert" style="display: none; background: #f8d7da; color: #721c24;"></div>
+                <input type="email" name="email" placeholder="Enter Email" required>
+                <input type="password" name="password" placeholder="Enter Password" required>
+                <select id="loginRole" name="role" required>
+                    <option value="">-- Select Role --</option>
+                    <option value="customer">Customer</option>
+                    <option value="shopkeeper">Shopkeeper</option>
+                </select>
+                <button type="submit" class="btn" id="loginButton">Login</button>
+            </form>
+            <span class="link" onclick="showSignup()">Don't have an account? Sign up</span>
+        </div>
+
+        <!-- SIGNUP FORM -->
+        <div id="signup-form" class="auth-box hidden">
+            <h2>Sign Up</h2>
+            <form id="signupForm" onsubmit="return handleSignup(event)">
+                <div id="signupError" class="alert" style="display: none; background: #f8d7da; color: #721c24;"></div>
+                <input type="text" name="name" placeholder="Enter Name" required>
+                <input type="email" name="email" placeholder="Enter Email" required>
+                <input type="password" name="password" placeholder="Enter Password" required minlength="6">
+                <input type="password" name="confirmPassword" placeholder="Confirm Password" required minlength="6">
+                <select id="signupRole" name="role" required>
+                    <option value="">-- Select Role --</option>
+                    <option value="customer">Customer</option>
+                    <option value="shopkeeper">Shopkeeper</option>
+                </select>
+                <button type="submit" class="btn signup-btn" id="signupButton">Sign Up</button>
+            </form>
+            <span class="link" onclick="showLogin()">Already have an account? Login</span>
+        </div>
+    </div>
+
+    <!-- CUSTOMER DASHBOARD -->
+    <div id="customer-dashboard" class="container hidden">
+        <h2>Customer Dashboard</h2>
+        <p>Welcome! Your warranty and expense data is updated below.</p>
+        <button class="btn" onclick="logout()">Logout</button>
+
+        <!-- WARRANTY CAPTURE & UPDATES -->
+        <div class="section">
+            <h3>📸 Warranty Management</h3>
+            <video id="camera-preview" autoplay playsinline></video>
+            <button class="btn" onclick="startCamera()">Open Camera</button>
+            <p>Or choose file:</p>
+            <input type="file" accept="image/*" onchange="uploadFromGallery(event)">
+
+            <!-- Warranty Updates -->
+            <div style="margin-top: 20px;">
+                <h4>Warranty Updates</h4>
+                <div id="warranty-list">
+                    <!-- Captured warranties will appear here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- E-BILL CAPTURE -->
+        <div class="section">
+            <h3>📄 Scan Bill </h3>
+            <video id="ebill-camera-preview" autoplay playsinline></video>
+            <button class="btn" onclick="startEbillCamera()">Open Camera </button>
+            <p>Or upload e-bill:</p>
+            <input type="file" accept="image/*,application/pdf" onchange="scanEbill(event)">
+            <div id="bill-list">
+                <!-- Scanned e-bills will appear here -->
+            </div>
+            <p id="expense-summary" class="expense-summary">Monthly Expenses: ₹0</p>
+        </div>
+    </div>
+
+    <!-- SHOPKEEPER DASHBOARD -->
+    <div id="shopkeeper-dashboard" class="container hidden">
+        <h2>Shopkeeper Dashboard</h2>
+        <p>Welcome! Manage your stock, warranty, and expenses below.</p>
+        <button class="btn" onclick="logout()">Logout</button>
+
+        <!-- STOCK MANAGEMENT -->
+        <div class="section">
+            <h3>📊 Stock Management</h3>
+            
+            <!-- Add New Product Form -->
+            <div class="add-product-form" style="margin-bottom: 20px; padding: 15px; background: #f8f9fa; border-radius: 5px;">
+                <h4 style="margin-top: 0;">Add New Product</h4>
+                <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                    <input type="text" id="newProductName" placeholder="Product Name" style="flex: 2;">
+                    <input type="number" id="newProductQuantity" placeholder="Initial Quantity" min="0" style="flex: 1;">
+                    <button class="btn" onclick="addNewProduct()">Add Product</button>
+                </div>
+            </div>
+
+            <!-- Product List -->
+            <div id="product-list">
+                <!-- Products will be added here dynamically -->
+            </div>
+
+            <div id="stock-alerts">
+                <!-- Alerts will appear here dynamically -->
+            </div>
+
+            <div id="critical-alert" class="reload-alert" style="display: none;">
+                🔴 <strong>CRITICAL: Low Stock Detected!</strong> Please reorder soon to avoid stockout.
+            </div>
+        </div>
+
+        <!-- WARRANTY BILL CAPTURE & MANAGEMENT -->
+        <div class="section">
+            <h3>📸 Warranty Bill Management</h3>
+            <div style="margin-bottom: 20px;">
+                <!-- Camera Capture -->
+                <video id="warranty-camera-preview" autoplay playsinline></video>
+                <div style="display: flex; gap: 10px; margin: 10px 0;">
+                    <button class="btn" onclick="startWarrantyCamera()">Open Camera</button>
+                    <button class="btn" onclick="captureWarrantyBill()" id="captureWarrantyBtn" disabled>Capture Bill</button>
+                </div>
+
+                <!-- File Upload -->
+                <div class="add-warranty-form" style="padding: 15px; background: #f8f9fa; border-radius: 5px;">
+                    <h4 style="margin-top: 0;">Add Warranty Information</h4>
+                    <!-- Manual Entry Form -->
+                    <div style="margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid #ddd;">
+                        <h5 style="margin-top: 0;">Manual Entry</h5>
+                        <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                            <input type="text" id="warrantyProductName" placeholder="Product Name" style="flex: 2;">
+                            <input type="text" id="warrantyBatchNo" placeholder="Batch Number" style="flex: 1;">
+                        </div>
+                        <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                            <div style="flex: 1;">
+                                <label for="warrantyStartDate">Purchase Date:</label>
+                                <input type="date" id="warrantyStartDate" style="width: 100%;">
+                            </div>
+                            <div style="flex: 1;">
+                                <label for="warrantyEndDate">Warranty End Date:</label>
+                                <input type="date" id="warrantyEndDate" style="width: 100%;">
+                            </div>
+                        </div>
+                        <button class="btn" onclick="addManualWarrantyInfo()" style="width: 100%;">Add Warranty</button>
+                    </div>
+
+                    <!-- File Upload Section -->
+                    <div>
+                        <h5 style="margin-top: 0;">Upload Warranty Bill</h5>
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            <input type="file" accept="image/*" id="warrantyFileInput" style="flex: 2;" onchange="handleWarrantyBillUpload(event)">
+                        </div>
+                        <div id="warrantyScanResult" class="alert" style="display: none; margin-top: 10px;">
+                            <!-- Scan results will appear here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Warranty List -->
+            <div id="warranty-bill-list">
+                <!-- Uploaded warranty bills will appear here -->
+            </div>
+            <div id="warranty-alerts">
+                <!-- Dynamic warranty alerts will appear here -->
+            </div>
+        </div>
+
+        <!-- EXPIRY MANAGEMENT -->
+        <div class="section">
+            <h3>⚠ Product Expiry Management</h3>
+            <div class="add-expiry-form" style="margin-bottom: 20px; padding: 15px; background: #f8f9fa; border-radius: 5px;">
+                <h4 style="margin-top: 0;">Add Product Expiry Information</h4>
+
+                <!-- Manual Entry Form -->
+                <div style="margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid #ddd;">
+                    <h5 style="margin-top: 0;">Manual Entry</h5>
+                    <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                        <input type="text" id="expiryProductName" placeholder="Product Name" style="flex: 2;">
+                        <input type="text" id="expiryBatchNo" placeholder="Batch Number" style="flex: 1;">
+                    </div>
+                    <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                        <div style="flex: 1;">
+                            <label for="manufacturingDate">Manufacturing Date:</label>
+                            <input type="date" id="manufacturingDate" style="width: 100%;">
+                        </div>
+                        <div style="flex: 1;">
+                            <label for="expiryDate">Expiry Date:</label>
+                            <input type="date" id="expiryDate" style="width: 100%;">
+                        </div>
+                    </div>
+                    <button class="btn" onclick="addManualExpiryInfo()" style="width: 100%;">Add Expiry Info</button>
+                </div>
+
+                <!-- File Upload Section -->
+                <div>
+                    <h5 style="margin-top: 0;">Upload Product Label/Document</h5>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="file" accept="image/*" id="expiryFileInput" style="flex: 2;" onchange="handleExpiryFileUpload(event)">
+                    </div>
+                    <div id="expiryScanResult" class="alert" style="display: none; margin-top: 10px;">
+                        <!-- Scan results will appear here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Expiry List -->
+            <div id="expiry-alerts">
+                <!-- Dynamic expiry alerts will appear here -->
+            </div>
+        </div>
+
+        <!-- E-BILL & EXPENSE TRACKING -->
+        <div class="section">
+            <h3>📄 Scan Bill (Purchase Entry)</h3>
+            <video id="ebill-camera-preview-shop" autoplay playsinline></video>
+            <button class="btn" onclick="startEbillCameraShop()">Open Camera for Bill</button>
+            <p>Or upload e-bill from email:</p>
+            <input type="file" accept="image/*,application/pdf" onchange="scanEbillShop(event)">
+            <p id="expense-summary-shop" class="expense-summary">Monthly Expenses: ₹0</p>
+            <div id="bill-list-shop">
+                <!-- Scanned e-bills will appear here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Firebase Auth listeners
+        firebase.auth().onAuthStateChanged((user) => {
+            if (user) {
+                console.log('User is signed in:', user.uid);
+            } else {
+                console.log('No user is signed in');
+            }
+        });
+
+        // Show/Hide form functions
+        function showSignup() {
+            document.getElementById('login-form').classList.add('hidden');
+            document.getElementById('signup-form').classList.remove('hidden');
+        }
+
+        function showLogin() {
+            document.getElementById('signup-form').classList.add('hidden');
+            document.getElementById('login-form').classList.remove('hidden');
+        }
+
+        // Signup Handler
+        async function handleSignup(event) {
+            event.preventDefault();
+            const signupButton = document.getElementById('signupButton');
+            const errorDiv = document.getElementById('signupError');
+            
+            try {
+                // Clear previous errors
+                errorDiv.style.display = 'none';
+                errorDiv.textContent = '';
+                
+                // Disable signup button and show loading state
+                signupButton.disabled = true;
+                signupButton.textContent = 'Signing up...';
+                
+                const email = event.target.email.value;
+                const password = event.target.password.value;
+                const confirmPassword = event.target.confirmPassword.value;
+                const role = document.getElementById('signupRole').value;
+                const name = event.target.name.value;
+
+                // Validate password
+                if (password !== confirmPassword) {
+                    throw new Error('Passwords do not match');
+                }
+
+                if (password.length < 6) {
+                    throw new Error('Password should be at least 6 characters long');
+                }
+                
+                // Create user with Firebase Auth
+                const userCredential = await firebase.auth().createUserWithEmailAndPassword(email, password);
+                
+                // Store additional user data in Firestore
+                await firebase.firestore().collection('users').doc(userCredential.user.uid).set({
+                    name: name,
+                    email: email,
+                    role: role,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+
+                // Redirect to appropriate dashboard
+                document.getElementById('auth-section').classList.add('hidden');
+                if (role === 'customer') {
+                    document.getElementById('customer-dashboard').classList.remove('hidden');
+                } else if (role === 'shopkeeper') {
+                    document.getElementById('shopkeeper-dashboard').classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error('Signup error:', error);
+                errorDiv.textContent = error.message;
+                errorDiv.style.display = 'block';
+            } finally {
+                signupButton.disabled = false;
+                signupButton.textContent = 'Sign Up';
+            }
+        }
+
+        // Login Handler
+        async function handleLogin(event) {
+            event.preventDefault();
+            const loginButton = document.getElementById('loginButton');
+            const errorDiv = document.getElementById('loginError');
+            
+            try {
+                // Clear previous errors
+                errorDiv.style.display = 'none';
+                errorDiv.textContent = '';
+                
+                // Disable login button and show loading state
+                loginButton.disabled = true;
+                loginButton.textContent = 'Logging in...';
+                
+                const email = event.target.email.value;
+                const password = event.target.password.value;
+                const role = document.getElementById('loginRole').value;
+                
+                // Sign in with Firebase Auth
+                const userCredential = await firebase.auth().signInWithEmailAndPassword(email, password);
+                
+                // Get user data from Firestore
+                const userDoc = await firebase.firestore().collection('users').doc(userCredential.user.uid).get();
+                
+                if (!userDoc.exists) {
+                    throw new Error('User account not found');
+                }
+
+                const userData = userDoc.data();
+                if (userData.role !== role) {
+                    throw new Error('Invalid role selected for this account');
+                }
+
+                // Redirect to appropriate dashboard
+                document.getElementById('auth-section').classList.add('hidden');
+                if (role === 'customer') {
+                    document.getElementById('customer-dashboard').classList.remove('hidden');
+                } else if (role === 'shopkeeper') {
+                    document.getElementById('shopkeeper-dashboard').classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                let errorMessage = error.message;
+                
+                // Provide more user-friendly error messages
+                if (error.code === 'auth/wrong-password') {
+                    errorMessage = 'Incorrect password. Please try again.';
+                } else if (error.code === 'auth/user-not-found') {
+                    errorMessage = 'No account found with this email. Please sign up first.';
+                } else if (error.code === 'auth/invalid-email') {
+                    errorMessage = 'Please enter a valid email address.';
+                }
+                
+                errorDiv.textContent = errorMessage;
+                errorDiv.style.display = 'block';
+            } finally {
+                loginButton.disabled = false;
+                loginButton.textContent = 'Login';
+            }
+        }
+
+        // Logout Handler
+        async function logout() {
+            try {
+                await firebase.auth().signOut();
+                document.getElementById('customer-dashboard').classList.add('hidden');
+                document.getElementById('shopkeeper-dashboard').classList.add('hidden');
+                document.getElementById('auth-section').classList.remove('hidden');
+                document.getElementById('login-form').classList.remove('hidden');
+                document.getElementById('signup-form').classList.add('hidden');
+            } catch (error) {
+                console.error('Logout error:', error);
+                alert('Error logging out: ' + error.message);
+            }
+        }
+
+        // Customer Dashboard Functions
+        let stream = null;
+        let ebillStream = null;
+        const video = document.getElementById('camera-preview');
+        const ebillVideo = document.getElementById('ebill-camera-preview');
+
+        async function startCamera() {
+            if (stream) stopCamera();
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                video.srcObject = stream;
+            } catch (err) {
+                alert("Error accessing camera: " + err.message);
+            }
+        }
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+                stream = null;
+            }
+        }
+
+        function uploadFromGallery(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const list = document.getElementById('warranty-list');
+                    const item = document.createElement('div');
+                    item.className = 'warranty-item';
+                    
+                    // Calculate a sample expiry date (1 year from now for example)
+                    const purchaseDate = new Date();
+                    const expiryDate = new Date(purchaseDate);
+                    expiryDate.setFullYear(expiryDate.getFullYear() + 1);
+                    
+                    // Calculate days until expiry
+                    const daysUntilExpiry = Math.ceil((expiryDate - purchaseDate) / (1000 * 60 * 60 * 24));
+                    
+                    // Set background color based on expiry status
+                    let alertStyle = '';
+                    if (daysUntilExpiry <= 0) {
+                        alertStyle = 'background: #f8d7da; color: #721c24;';
+                    } else if (daysUntilExpiry <= 30) {
+                        alertStyle = 'background: #fff3cd; color: #856404;';
+                    } else {
+                        alertStyle = 'background: #d4edda; color: #155724;';
+                    }
+
+                    item.innerHTML = `
+                        <div class="alert" style="${alertStyle}">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <img src="${e.target.result}" width="80" style="margin-right: 10px;">
+                                    <span>⚠ Warranty expires on <strong>${expiryDate.toLocaleDateString()}</strong>
+                                    ${daysUntilExpiry > 0 ? 
+                                        <br>(${daysUntilExpiry} days remaining) : 
+                                        '<br>Warranty has expired!'}</span>
+                                </div>
+                                <button class="btn" onclick="this.closest('.warranty-item').remove()" style="background: #dc3545;">
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    list.appendChild(item);
+                    stopCamera();
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        async function startEbillCamera() {
+            if (ebillStream) stopEbillCamera();
+            try {
+                ebillStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                ebillVideo.srcObject = ebillStream;
+            } catch (err) {
+                alert("Error accessing camera: " + err.message);
+            }
+        }
+
+        function stopEbillCamera() {
+            if (ebillStream) {
+                ebillStream.getTracks().forEach(track => track.stop());
+                ebillVideo.srcObject = null;
+                ebillStream = null;
+            }
+        }
+
+        let totalExpenses = 0;
+        function scanEbill(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const amount = Math.floor(Math.random() * 1000) + 100;
+                totalExpenses += amount;
+                document.getElementById('expense-summary').innerText = Monthly Expenses: ₹${totalExpenses};
+
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const list = document.getElementById('bill-list');
+                    const item = document.createElement('div');
+                    item.className = 'bill-item';
+                    item.innerHTML = `
+                        <span>📄 E-bill stored - Amount: ₹${amount} - Date: ${new Date().toLocaleDateString()}</span>
+                        <button class="btn" onclick="this.parentElement.remove()">Delete</button>
+                    `;
+                    list.appendChild(item);
+                    stopEbillCamera();
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Shopkeeper Dashboard Functions
+        let stock = {};
+
+        // Load stock from localStorage if available
+        function loadStock() {
+            const savedStock = localStorage.getItem('inventoryStock');
+            if (savedStock) {
+                stock = JSON.parse(savedStock);
+                displayAllProducts();
+            }
+        }
+
+        // Save stock to localStorage
+        function saveStock() {
+            localStorage.setItem('inventoryStock', JSON.stringify(stock));
+        }
+
+        // Add new product
+        function addNewProduct() {
+            const nameInput = document.getElementById('newProductName');
+            const qtyInput = document.getElementById('newProductQuantity');
+            
+            const productName = nameInput.value.trim();
+            const quantity = parseInt(qtyInput.value);
+
+            if (!productName) {
+                alert('Please enter a product name');
+                return;
+            }
+            if (isNaN(quantity) || quantity < 0) {
+                alert('Please enter a valid quantity');
+                return;
+            }
+
+            const productId = productName.toLowerCase().replace(/\s+/g, '-');
+            
+            if (stock[productId]) {
+                alert('This product already exists');
+                return;
+            }
+
+            // Add to stock
+            stock[productId] = {
+                name: productName,
+                qty: quantity,
+                sold: 0
+            };
+
+            // Save and display
+            saveStock();
+            displayProduct(productId);
+            checkStockLevel(productId);
+
+            // Clear inputs
+            nameInput.value = '';
+            qtyInput.value = '';
+        }
+
+        // Display a single product
+        function displayProduct(productId) {
+            const productList = document.getElementById('product-list');
+            const product = stock[productId];
+            
+            const productDiv = document.createElement('div');
+            productDiv.id = product-${productId};
+            productDiv.className = 'stock-item';
+            productDiv.innerHTML = `
+                <div style="flex: 1;">
+                    <span>${product.name}</span>
+                    <div>
+                        Sold: <span id="sold-${productId}">${product.sold}</span>, 
+                        Remaining: <span id="qty-${productId}">${product.qty}</span>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 5px;">
+                    <input type="number" id="sell-qty-${productId}" value="1" min="1" style="width: 60px;">
+                    <button class="btn" onclick="sell('${productId}')">Sell</button>
+                    <button class="btn" onclick="updateStock('${productId}')" style="background: #28a745;">Add Stock</button>
+                    <button class="btn" onclick="deleteProduct('${productId}')" style="background: #dc3545;">Delete</button>
+                </div>
+            `;
+            productList.appendChild(productDiv);
+        }
+
+        // Display all products
+        function displayAllProducts() {
+            const productList = document.getElementById('product-list');
+            productList.innerHTML = '';
+            Object.keys(stock).forEach(displayProduct);
+        }
+
+        // Sell product
+        function sell(productId) {
+            const qtyInput = document.getElementById(sell-qty-${productId});
+            const sellQty = parseInt(qtyInput.value);
+            
+            if (isNaN(sellQty) || sellQty <= 0) {
+                alert('Please enter a valid quantity to sell');
+                return;
+            }
+
+            if (stock[productId].qty >= sellQty) {
+                stock[productId].qty -= sellQty;
+                stock[productId].sold += sellQty;
+                
+                document.getElementById(qty-${productId}).innerText = stock[productId].qty;
+                document.getElementById(sold-${productId}).innerText = stock[productId].sold;
+                
+                saveStock();
+                checkStockLevel(productId);
+            } else {
+                alert('Insufficient stock!');
+            }
+        }
+
+        // Update stock quantity
+        function updateStock(productId) {
+            const addQty = parseInt(prompt(Enter quantity to add to ${stock[productId].name}:));
+            if (!isNaN(addQty) && addQty > 0) {
+                stock[productId].qty += addQty;
+                document.getElementById(qty-${productId}).innerText = stock[productId].qty;
+                saveStock();
+                checkStockLevel(productId);
+            }
+        }
+
+        // Delete product
+        function deleteProduct(productId) {
+            if (confirm(Are you sure you want to delete ${stock[productId].name}?)) {
+                delete stock[productId];
+                document.getElementById(product-${productId}).remove();
+                document.getElementById(alert-${productId})?.remove();
+                saveStock();
+                checkAllStockLevels();
+            }
+        }
+
+        // Check stock level for a product
+        function checkStockLevel(productId) {
+            const alertBox = document.getElementById('stock-alerts');
+            const criticalAlert = document.getElementById('critical-alert');
+            const threshold = 10;
+            const product = stock[productId];
+
+            if (product.qty <= threshold) {
+                let alert = document.getElementById(alert-${productId});
+                if (!alert) {
+                    alert = document.createElement('div');
+                    alert.id = alert-${productId};
+                    alert.className = 'reload-alert';
+                    alert.innerHTML = 🔴 Low Stock: <strong>${product.name}</strong> - Only ${product.qty} left! Reload stock soon.;
+                    alertBox.appendChild(alert);
+                } else {
+                    alert.innerHTML = 🔴 Low Stock: <strong>${product.name}</strong> - Only ${product.qty} left! Reload stock soon.;
+                }
+            } else {
+                document.getElementById(alert-${productId})?.remove();
+            }
+
+            checkAllStockLevels();
+        }
+
+        // Check all stock levels
+        function checkAllStockLevels() {
+            const criticalAlert = document.getElementById('critical-alert');
+            const threshold = 10;
+            const anyLow = Object.values(stock).some(p => p.qty <= threshold);
+            criticalAlert.style.display = anyLow ? 'block' : 'none';
+        }
+
+        // Warranty Management
+        let warranties = {};
+        let expiryDates = {};
+
+        // Load warranty and expiry data from localStorage
+        function loadWarrantyAndExpiry() {
+            const savedWarranties = localStorage.getItem('warranties');
+            const savedExpiry = localStorage.getItem('expiryDates');
+            
+            if (savedWarranties) {
+                warranties = JSON.parse(savedWarranties);
+                displayWarranties();
+            }
+            if (savedExpiry) {
+                expiryDates = JSON.parse(savedExpiry);
+                displayExpiry();
+            }
+        }
+
+        // Save warranty and expiry data to localStorage
+        function saveWarrantyAndExpiry() {
+            localStorage.setItem('warranties', JSON.stringify(warranties));
+            localStorage.setItem('expiryDates', JSON.stringify(expiryDates));
+        }
+
+        // Add warranty information
+        function addWarrantyInfo() {
+            const productName = document.getElementById('warrantyProductName').value.trim();
+            const batchNo = document.getElementById('warrantyBatchNo').value.trim();
+            const warrantyDate = document.getElementById('warrantyDate').value;
+
+            if (!productName || !batchNo || !warrantyDate) {
+                alert('Please fill in all warranty information');
+                return;
+            }
+
+            const warrantyId = ${productName}-${batchNo}.toLowerCase().replace(/\s+/g, '-');
+            warranties[warrantyId] = {
+                productName,
+                batchNo,
+                warrantyDate,
+                addedDate: new Date().toISOString()
+            };
+
+            saveWarrantyAndExpiry();
+            displayWarranties();
+            clearWarrantyForm();
+        }
+
+        // Add expiry information
+        function addExpiryInfo() {
+            const productName = document.getElementById('expiryProductName').value.trim();
+            const batchNo = document.getElementById('expiryBatchNo').value.trim();
+            const expiryDate = document.getElementById('expiryDate').value;
+
+            if (!productName || !batchNo || !expiryDate) {
+                alert('Please fill in all expiry information');
+                return;
+            }
+
+            const expiryId = ${productName}-${batchNo}.toLowerCase().replace(/\s+/g, '-');
+            expiryDates[expiryId] = {
+                productName,
+                batchNo,
+                expiryDate,
+                addedDate: new Date().toISOString()
+            };
+
+            saveWarrantyAndExpiry();
+            displayExpiry();
+            clearExpiryForm();
+        }
+
+        // Handle uploaded warranty bill (for shopkeeper)
+        function handleWarrantyBillUpload(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const list = document.getElementById('warranty-bill-list');
+                    const item = document.createElement('div');
+                    item.className = 'warranty-item';
+
+                    // Calculate warranty dates
+                    const purchaseDate = new Date();
+                    const expiryDate = new Date(purchaseDate);
+                    expiryDate.setFullYear(expiryDate.getFullYear() + 1);
+                    
+                    // Calculate days until expiry
+                    const daysUntilExpiry = Math.ceil((expiryDate - purchaseDate) / (1000 * 60 * 60 * 24));
+                    
+                    // Set background color based on expiry status
+                    let alertStyle = '';
+                    if (daysUntilExpiry <= 0) {
+                        alertStyle = 'background: #f8d7da; color: #721c24;';
+                    } else if (daysUntilExpiry <= 30) {
+                        alertStyle = 'background: #fff3cd; color: #856404;';
+                    } else {
+                        alertStyle = 'background: #d4edda; color: #155724;';
+                    }
+
+                    item.innerHTML = `
+                        <div class="alert" style="${alertStyle}">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <img src="${e.target.result}" width="80" style="margin-right: 10px;">
+                                    <div>
+                                        <strong>${document.getElementById('warrantyProductName').value || 'Unknown Product'}</strong>
+                                        ${document.getElementById('warrantyBatchNo').value ? 
+                                            <br>Batch: ${document.getElementById('warrantyBatchNo').value} : ''}
+                                        <br>⚠ Warranty expires on <strong>${expiryDate.toLocaleDateString()}</strong>
+                                        ${daysUntilExpiry > 0 ? 
+                                            <br>⏳ ${daysUntilExpiry} days remaining : 
+                                            '<br>⚠ Warranty has expired!'}
+                                    </div>
+                                </div>
+                                <button class="btn" onclick="this.closest('.warranty-item').remove()" style="background: #dc3545;">
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    list.appendChild(item);
+                    stopWarrantyCamera();
+
+                    // Clear form fields after successful upload
+                    document.getElementById('warrantyProductName').value = '';
+                    document.getElementById('warrantyBatchNo').value = '';
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Update scan progress
+        function updateScanProgress(message, isError = false) {
+            const scanResult = document.getElementById('warrantyScanResult');
+            scanResult.style.display = 'block';
+            scanResult.innerHTML = `
+                <div style="background: ${isError ? '#ffebee' : '#e8f5e9'}; padding: 10px; border-radius: 5px;">
+                    <p style="color: ${isError ? '#c62828' : '#2e7d32'};"><strong>${message}</strong></p>
+                </div>
+            `;
+        }
+
+        // Display warranty alerts
+        function displayWarranties() {
+            console.log('Displaying warranties...'); // Debug log
+            const warrantyAlerts = document.getElementById('warranty-alerts');
+            warrantyAlerts.innerHTML = '';
+
+            // Get warranties from localStorage
+            let warranties = [];
+            try {
+                warranties = JSON.parse(localStorage.getItem('warranties') || '[]');
+                console.log('Retrieved warranties:', warranties); // Debug log
+            } catch (error) {
+                console.error('Error parsing warranties:', error);
+                warranties = [];
+            }
+
+            if (!Array.isArray(warranties)) {
+                console.error('Warranties is not an array:', warranties);
+                warranties = [];
+            }
+
+            warranties.forEach(warranty => {
+                const expiryDate = new Date(warranty.warrantyDate);
+                const purchaseDate = new Date(warranty.purchaseDate);
+                const today = new Date();
+                const daysUntilExpiry = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24));
+                
+                const alertDiv = document.createElement('div');
+                alertDiv.className = 'alert';
+                
+                if (daysUntilExpiry <= 0) {
+                    alertDiv.style.background = '#f8d7da';
+                    alertDiv.style.color = '#721c24';
+                } else if (daysUntilExpiry <= 30) {
+                    alertDiv.style.background = '#fff3cd';
+                    alertDiv.style.color = '#856404';
+                } else {
+                    alertDiv.style.background = '#e8f5e9';
+                    alertDiv.style.color = '#2e7d32';
+                }
+
+                alertDiv.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div style="flex: 1;">
+                            <div>
+                                <strong>${warranty.productName}</strong> (Batch: ${warranty.batchNo})
+                            </div>
+                            <div style="font-size: 0.9em; margin-top: 5px;">
+                                📅 Purchase Date: ${purchaseDate.toLocaleDateString()}<br>
+                                ⚠ Warranty ${daysUntilExpiry <= 0 ? 'expired' : 'expires'} on 
+                                <strong>${expiryDate.toLocaleDateString()}</strong>
+                                ${daysUntilExpiry > 0 ? <br>⏳ ${daysUntilExpiry} days remaining : ''}
+                            </div>
+                        </div>
+                        <button class="btn" onclick="deleteWarranty('${warranty.id}')" style="background: #dc3545; margin-left: 10px;">
+                            Delete
+                        </button>
+                    </div>
+                `;
+                warrantyAlerts.appendChild(alertDiv);
+            });
+        }
+
+        // Display expiry alerts
+        function displayExpiry() {
+            const expiryAlerts = document.getElementById('expiry-alerts');
+            expiryAlerts.innerHTML = '';
+
+            Object.entries(expiryDates).forEach(([id, expiry]) => {
+                const expiryDate = new Date(expiry.expiryDate);
+                const today = new Date();
+                const daysUntilExpiry = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24));
+                
+                const alertDiv = document.createElement('div');
+                alertDiv.className = 'alert';
+                
+                if (daysUntilExpiry <= 0) {
+                    alertDiv.style.background = '#f8d7da';
+                    alertDiv.style.color = '#721c24';
+                } else if (daysUntilExpiry <= 30) {
+                    alertDiv.style.background = '#fff3cd';
+                    alertDiv.style.color = '#856404';
+                }
+
+                alertDiv.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span>
+                            ⚠ <strong>${expiry.productName}</strong> (Batch: ${expiry.batchNo})
+                            ${daysUntilExpiry <= 0 ? 'expired' : 'expires'} on 
+                            <strong>${new Date(expiry.expiryDate).toLocaleDateString()}</strong>
+                            ${daysUntilExpiry > 0 ? (${daysUntilExpiry} days remaining) : ''}
+                        </span>
+                        <button class="btn" onclick="deleteExpiry('${id}')" style="background: #dc3545;">
+                            Delete
+                        </button>
+                    </div>
+                `;
+                expiryAlerts.appendChild(alertDiv);
+            });
+        }
+
+        // Delete warranty
+        function deleteWarranty(id) {
+            if (confirm('Are you sure you want to delete this warranty information?')) {
+                console.log('Deleting warranty with id:', id); // Debug log
+                
+                let warranties = JSON.parse(localStorage.getItem('warranties') || '[]');
+                warranties = warranties.filter(w => w.id !== id);
+                
+                localStorage.setItem('warranties', JSON.stringify(warranties));
+                console.log('Updated warranties after deletion:', warranties); // Debug log
+                
+                displayWarranties();
+                updateScanProgress('Warranty information deleted successfully!');
+            }
+        }
+
+        // Delete expiry
+        function deleteExpiry(id) {
+            if (confirm('Are you sure you want to delete this expiry information?')) {
+                delete expiryDates[id];
+                saveWarrantyAndExpiry();
+                displayExpiry();
+            }
+        }
+
+        // Clear warranty form
+        function clearWarrantyForm() {
+            document.getElementById('warrantyProductName').value = '';
+            document.getElementById('warrantyBatchNo').value = '';
+            document.getElementById('warrantyDate').value = '';
+        }
+
+        // Clear expiry form
+        function clearExpiryForm() {
+            document.getElementById('expiryProductName').value = '';
+            document.getElementById('expiryBatchNo').value = '';
+            document.getElementById('expiryDate').value = '';
+            document.getElementById('expiryScanResult').style.display = 'none';
+        }
+
+        // Functions to confirm dates from scanned documents
+        function confirmWarrantyDates(purchaseDate, warrantyEndDate) {
+            const productName = document.getElementById('warrantyProductName').value;
+            const batchNo = document.getElementById('warrantyBatchNo').value;
+
+            if (!productName || !batchNo) {
+                alert('Please enter product name and batch number first');
+                return;
+            }
+
+            // Convert ISO strings back to Date objects
+            const startDate = new Date(purchaseDate);
+            const endDate = new Date(warrantyEndDate);
+
+            // Add to warranty list
+            const warrantyInfo = {
+                productName,
+                batchNo,
+                warrantyDate: endDate.toISOString(),
+                purchaseDate: startDate.toISOString(),
+                addedDate: new Date().toISOString()
+            };
+
+            // Get existing warranties
+            let warranties = JSON.parse(localStorage.getItem('warranties') || '[]');
+            warranties.push(warrantyInfo);
+            localStorage.setItem('warranties', JSON.stringify(warranties));
+
+            // Update display
+            displayWarranties();
+            
+            // Clear form
+            clearWarrantyForm();
+            document.getElementById('warrantyScanResult').innerHTML = `
+                <p style="color: #2e7d32;"><strong>✓ Warranty information saved successfully!</strong></p>
+            `;
+        }
+
+        function confirmExpiryDate(expiryDate) {
+            const productName = document.getElementById('expiryProductName').value;
+            const batchNo = document.getElementById('expiryBatchNo').value;
+
+            if (!productName || !batchNo) {
+                alert('Please enter product name and batch number first');
+                return;
+            }
+
+            // Convert ISO string back to Date object
+            const expiry = new Date(expiryDate);
+
+            // Add to expiry list
+            const expiryInfo = {
+                productName,
+                batchNo,
+                expiryDate: expiry.toISOString(),
+                addedDate: new Date().toISOString()
+            };
+
+            // Get existing expiry dates
+            let expiryDates = JSON.parse(localStorage.getItem('expiryDates') || '[]');
+            expiryDates.push(expiryInfo);
+            localStorage.setItem('expiryDates', JSON.stringify(expiryDates));
+
+            // Update display
+            displayExpiry();
+            
+            // Clear form
+            clearExpiryForm();
+            document.getElementById('expiryScanResult').innerHTML = `
+                <p style="color: #2e7d32;"><strong>✓ Expiry information saved successfully!</strong></p>
+            `;
+        }
+
+        // Initialize stock and warranty/expiry data on page load
+        loadStock();
+        loadWarrantyAndExpiry();
+
+        let warrantyStream = null;
+        let ebillStreamShop = null;
+        const warrantyVideo = document.getElementById('warranty-camera-preview');
+        const ebillVideoShop = document.getElementById('ebill-camera-preview-shop');
+
+        async function startWarrantyCamera() {
+            if (warrantyStream) stopWarrantyCamera();
+            try {
+                warrantyStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                warrantyVideo.srcObject = warrantyStream;
+                document.getElementById('captureWarrantyBtn').disabled = false;
+            } catch (err) {
+                alert("Error accessing camera: " + err.message);
+            }
+        }
+
+        function stopWarrantyCamera() {
+            if (warrantyStream) {
+                warrantyStream.getTracks().forEach(track => track.stop());
+                warrantyVideo.srcObject = null;
+                warrantyStream = null;
+                document.getElementById('captureWarrantyBtn').disabled = true;
+            }
+        }
+
+        async function captureWarrantyBill() {
+            try {
+                const video = document.getElementById('warranty-camera-preview');
+                const canvas = document.createElement('canvas');
+                
+                // Set canvas size to match video dimensions
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                
+                // Draw the video frame to the canvas
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                // Update UI
+                updateScanProgress('Processing captured image...');
+                
+                // Convert the canvas to a blob
+                const blob = await new Promise((resolve) => {
+                    canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.95);
+                });
+                
+                // Create a File object from the blob
+                const file = new File([blob], "warranty-capture.jpg", { type: "image/jpeg" });
+                
+                // Create a fake event object with the file
+                const event = { target: { files: [file] } };
+                
+                // Process the captured image
+                await handleWarrantyFileUpload(event);
+                
+                // Stop the camera after capturing
+                stopWarrantyCamera();
+                
+            } catch (error) {
+                console.error('Capture error:', error);
+                updateScanProgress('Failed to capture image: ' + error.message, true);
+            }
+        }
+
+        function addManualWarrantyInfo() {
+            console.log('Adding manual warranty info...'); // Debug log
+            
+            const productName = document.getElementById('warrantyProductName').value.trim();
+            const batchNo = document.getElementById('warrantyBatchNo').value.trim();
+            const startDate = document.getElementById('warrantyStartDate').value;
+            const endDate = document.getElementById('warrantyEndDate').value;
+
+            console.log('Form values:', { productName, batchNo, startDate, endDate }); // Debug log
+
+            if (!productName || !batchNo || !startDate || !endDate) {
+                alert('Please fill in all warranty information');
+                return;
+            }
+
+            // Validate dates
+            const purchaseDate = new Date(startDate);
+            const warrantyDate = new Date(endDate);
+
+            if (warrantyDate <= purchaseDate) {
+                alert('Warranty end date must be after the purchase date');
+                return;
+            }
+
+            // Create warranty info object
+            const warrantyId = ${productName}-${batchNo}-${Date.now()}.toLowerCase().replace(/\s+/g, '-');
+            const warrantyInfo = {
+                id: warrantyId,
+                productName,
+                batchNo,
+                warrantyDate: warrantyDate.toISOString(),
+                purchaseDate: purchaseDate.toISOString(),
+                addedDate: new Date().toISOString()
+            };
+
+            console.log('Created warranty info:', warrantyInfo); // Debug log
+
+            // Get existing warranties
+            let warranties = JSON.parse(localStorage.getItem('warranties') || '[]');
+            if (!Array.isArray(warranties)) warranties = []; // Ensure warranties is an array
+            
+            warranties.push(warrantyInfo);
+            localStorage.setItem('warranties', JSON.stringify(warranties));
+
+            console.log('Updated warranties in localStorage:', warranties); // Debug log
+
+            // Update display
+            displayWarranties();
+            
+            // Clear form
+            clearWarrantyForm();
+            
+            // Show success message
+            updateScanProgress('✓ Warranty information added successfully!');
+        }
+
+        function clearWarrantyForm() {
+            document.getElementById('warrantyProductName').value = '';
+            document.getElementById('warrantyBatchNo').value = '';
+            document.getElementById('warrantyStartDate').value = '';
+            document.getElementById('warrantyEndDate').value = '';
+        }
+
+        async function handleWarrantyFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const scanResult = document.getElementById('warrantyScanResult');
+            scanResult.style.display = 'block';
+            scanResult.innerHTML = '<p>Processing file... Please wait.</p>';
+
+            try {
+                let text = '';
+                if (file.type.startsWith('image/')) {
+                    // Create a URL for the image file
+                    const imageUrl = URL.createObjectURL(file);
+                    
+                    try {
+                        // Get the worker from our initialized pool
+                        const worker = await initTesseract();
+                        console.log('Starting image recognition...');
+                        
+                        // Recognize the text
+                        const result = await worker.recognize(imageUrl);
+                        console.log('Recognition completed');
+                        
+                        text = result.data.text;
+                        console.log('Extracted text:', text); // For debugging
+                        
+                        // Clean up
+                        URL.revokeObjectURL(imageUrl);
+                        
+                    } catch (err) {
+                        console.error('OCR Error:', err);
+                        // Clean up on error
+                        URL.revokeObjectURL(imageUrl);
+                        throw new Error(Failed to process image: ${err.message});
+                    }
+                } else if (file.type === 'application/pdf') {
+                    scanResult.innerHTML = '<p>PDF processing is not supported. Please enter dates manually.</p>';
+                    return;
+                } else {
+                    throw new Error('Unsupported file type. Please upload an image file.');
+                }
+
+                const dates = await extractDatesFromText(text);
+                
+                if (dates.length > 0) {
+                    // Assume the earliest date is purchase date and latest is warranty end date
+                    const purchaseDate = dates[0];
+                    const warrantyEndDate = dates[dates.length - 1];
+                    
+                    scanResult.innerHTML = `
+                        <div style="background: #e8f5e9; padding: 10px; border-radius: 5px; margin: 10px 0;">
+                            <p style="color: #2e7d32;"><strong>✓ Dates detected:</strong></p>
+                            <p>Purchase Date: ${purchaseDate.toLocaleDateString()}</p>
+                            <p>Warranty End Date: ${warrantyEndDate.toLocaleDateString()}</p>
+                            <button class="btn" onclick="confirmWarrantyDates('${purchaseDate.toISOString()}', '${warrantyEndDate.toISOString()}')" 
+                                    style="background: #4caf50; margin-top: 10px;">
+                                Confirm Dates
+                            </button>
+                        </div>
+                    `;
+
+                    // Display the uploaded file
+                    const list = document.getElementById('warranty-bill-list');
+                    const item = document.createElement('div');
+                    item.className = 'warranty-item';
+                    item.style.marginTop = '10px';
+                    
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        item.innerHTML = `
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                ${file.type.startsWith('image/') ? 
+                                    <img src="${e.target.result}" style="max-width: 100px; max-height: 100px; object-fit: cover;"> :
+                                    <span>📄</span>}
+                                <div>
+                                    <p><strong>${document.getElementById('warrantyProductName').value || 'Unknown Product'}</strong></p>
+                                    <p>Batch: ${document.getElementById('warrantyBatchNo').value || 'N/A'}</p>
+                                    <p>Uploaded: ${new Date().toLocaleDateString()}</p>
+                                </div>
+                                <button class="btn" onclick="this.parentElement.parentElement.remove()" style="margin-left: auto;">
+                                    Remove
+                                </button>
+                            </div>
+                        `;
+                    };
+                    reader.readAsDataURL(file);
+                    list.appendChild(item);
+                } else {
+                    scanResult.innerHTML = '<p style="color: #d32f2f;">No dates found in the document. Please enter dates manually.</p>';
+                }
+            } catch (error) {
+                console.error('Error processing file:', error);
+                scanResult.innerHTML = <p style="color: #d32f2f;">Error processing file: ${error.message}</p>;
+            }
+        }
+
+        as

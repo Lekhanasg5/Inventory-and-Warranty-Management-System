@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopkeeper Dashboard - Stock Management</title>
+    
+    <!-- Firebase SDK -->
+    <script type="module" src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+    <script type="module" src="/__/firebase/12.4.0/firebase-auth-compat.js"></script>
+    <script type="module" src="/__/firebase/12.4.0/firebase-firestore-compat.js"></script>
+    <script type="module" src="/__/firebase/12.4.0/firebase-messaging-compat.js"></script>
+    <script type="module" src="/__/firebase/init.js?useEmulator=true"></script>
+   
+    <!-- Firebase initialization and notifications -->
+    <script type="module">
+        import { auth, db, initializeNotifications } from './firebase-init.js';
+        
+        // Initialize when the page loads
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Check authentication
+            const user = auth.currentUser;
+            if (!user) {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            try {
+                // Verify user is a shopkeeper
+                const userDoc = await db.collection('users').doc(user.uid).get();
+                const userData = userDoc.data();
+                
+                if (!userData || userData.role !== 'shopkeeper') {
+                    alert('Access denied. This page is for shopkeepers only.');
+                    await auth.signOut();
+                    window.location.href = '/login.html';
+                    return;
+                }
+
+                // Initialize notifications
+                await initializeNotifications();
+                
+                // Load initial data
+                loadInventory();
+            } catch (error) {
+                console.error('Error initializing:', error);
+                alert('Error loading page. Please try again.');
+            }
+        });
+    </script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            width: 90%;
+            max-width: 1000px;
+            margin: 20px auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        h2, h3 { color: #333; }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #eee;
+            border-radius: 8px;
+        }
+        .btn {
+            padding: 10px 15px;
+            background: #2a81ea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .stock-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            align-items: center;
+        }
+        .alert {
+            background: #fff3cd;
+            color: #856404;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .reload-alert {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 5px;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        .warranty-item, .bill-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .expense-summary {
+            font-size: 18px;
+            font-weight: bold;
+            color: #28a745;
+        }
+        #ebill-camera-preview, #warranty-camera-preview {
+            width: 100%;
+            max-height: 300px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Shopkeeper Dashboard</h2>
+    <p>Welcome! Manage your stock, warranty, and expenses below.</p>
+
+    <!-- STOCK MANAGEMENT -->
+    <div class="section">
+        <h3>📊 Stock Management</h3>
+        <div class="stock-item">
+            <span>Earphones - Sold: <span id="sold-earphones">0</span>, Remaining: <span id="qty-earphones">50</span></span>
+            <button onclick="sell('earphones', 1)">Sell 1</button>
+        </div>
+        <div class="stock-item">
+            <span>Power Bank - Sold: <span id="sold-power-bank">0</span>, Remaining: <span id="qty-power-bank">30</span></span>
+            <button onclick="sell('power-bank', 1)">Sell 1</button>
+        </div>
+        <div class="stock-item">
+            <span>Medicine- Sold: <span id="sold-smart-watch">0</span>, Remaining: <span id="qty-smart-watch">20</span></span>
+            <button onclick="sell('smart-watch', 1)">Sell 1</button>
+        </div>
+
+        <!-- LOW STOCK ALERTS -->
+        <div id="stock-alerts">
+            <!-- Alerts will appear here dynamically -->
+        </div>
+
+        <!-- 🔴 ADDITIONAL LOW STOCK ALERT (Always visible if any product is low) -->
+        <div id="critical-alert" class="reload-alert" style="display: none;">
+            🔴 <strong>CRITICAL: Low Stock Detected!</strong> Please reorder soon to avoid stockout.
+        </div>
+    </div>
+
+    <!-- WARRANTY BILL CAPTURE -->
+    <div class="section">
+        <h3>📸 Capture Product Warranty Bill</h3>
+        <video id="warranty-camera-preview" autoplay playsinline></video>
+        <button class="btn" onclick="startWarrantyCamera()">Open Camera</button>
+        <p>Or upload warranty bill:</p>
+        <input type="file" accept="image/*,application/pdf" onchange="uploadWarrantyBill(event)">
+        <div id="warranty-bill-list">
+            <!-- Uploaded warranty bills will appear here -->
+        </div>
+    </div>
+
+    <!-- WARRANTY EXPIRY ALERTS -->
+    <div class="section">
+        <h3>🔄 Warranty Updates</h3>
+        <div class="alert">
+            ⚠ <strong>Earphones</strong> (Batch: E101) warranty expires on <strong>2025-12-10</strong>. 
+            <span style="color: #721c24; font-weight: bold;"></span>
+        </div>
+        <div class="alert">
+            ⚠ <strong>Power Bank</strong> (Batch: P205) warranty expires on <strong>2026-01-15</strong>. 
+            <span style="color: #721c24; font-weight: bold;"></span>
+        </div>
+        
+    </div>
+
+    <!-- EXPIRY ALERTS  -->
+    <div class="section">
+        <h3>⚠ Product Expiry Alerts and Exchange</h3>
+        <div class="alert">
+            ⚠ <strong>Medicines</strong> (Batch: E101) expires on <strong>2026-01-10</strong>. Exchange with wholeseller before expiry.
+        </div>
+       
+    </div>
+
+    <!-- E-BILL & EXPENSE TRACKING -->
+    <div class="section">
+        <h3>📄 Scan Bill (Purchase Entry)</h3>
+        <video id="ebill-camera-preview" autoplay playsinline></video>
+        <button class="btn" onclick="startEbillCamera()">Open Camera for Bill</button>
+        <p>Or upload e-bill from email:</p>
+        <input type="file" accept="image/*,application/pdf" onchange="scanEbill(event)">
+        <p id="expense-summary" class="expense-summary">Monthly Expenses: ₹0</p>
+        <div id="bill-list">
+            <!-- Scanned e-bills will appear here -->
+        </div>
+    </div>
+</div>
+
+<script>
+    // Track sold and remaining stock
+    const stock = {
+        'earphones': { qty: 50, sold: 0 },
+        'power-bank': { qty: 30, sold: 0 },
+        'smart-watch': { qty: 20, sold: 0 }
+    };
+
+    // Sell product
+    function sell(item, qty) {
+        if (stock[item].qty >= qty) {
+            stock[item].qty -= qty;
+            stock[item].sold += qty;
+            document.getElementById('qty-' + item).innerText = stock[item].qty;
+            document.getElementById('sold-' + item).innerText = stock[item].sold;
+            checkStockLevel(item);
+        } else {
+            alert("Insufficient stock!");
+        }
+    }
+
+    // Check stock level and show alerts
+    function checkStockLevel(item) {
+        const alertBox = document.getElementById('stock-alerts');
+        const criticalAlert = document.getElementById('critical-alert');
+        const threshold = 10;
+
+        // Individual low stock alert
+        if (stock[item].qty <= threshold) {
+            let alert = document.getElementById(alert-${item});
+            if (!alert) {
+                alert = document.createElement('div');
+                alert.id = alert-${item};
+                alert.className = 'reload-alert';
+                alert.innerHTML = 🔴 Low Stock: <strong>${item.replace('-', ' ').replace(/\bw/g, l => l.toUpperCase())}</strong> - Only ${stock[item].qty} left! Reload stock soon.;
+                alertBox.appendChild(alert);
+            } else {
+                alert.innerHTML = 🔴 Low Stock: <strong>${item.replace('-', ' ').replace(/\bw/g, l => l.toUpperCase())}</strong> - Only ${stock[item].qty} left! Reload stock soon.;
+            }
+            criticalAlert.style.display = 'block'; // Show critical alert
+        } else {
+            let alert = document.getElementById(alert-${item});
+            if (alert) alert.remove();
+        }
+
+        // Hide critical alert if no low stock
+        const anyLow = Object.values(stock).some(p => p.qty <= threshold);
+        criticalAlert.style.display = anyLow ? 'block' : 'none';
+    }
+
+    // Initialize alerts
+    Object.keys(stock).forEach(item => checkStockLevel(item));
+
+    // Camera for Warranty Bill
+    let warrantyStream = null;
+    const warrantyVideo = document.getElementById('warranty-camera-preview');
+
+    async function startWarrantyCamera() {
+        if (warrantyStream) stopWarrantyCamera();
+        try {
+            warrantyStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            warrantyVideo.srcObject = warrantyStream;
+        } catch (err) {
+            alert("Error accessing camera: " + err.message);
+        }
+    }
+
+    function stopWarrantyCamera() {
+        if (warrantyStream) {
+            warrantyStream.getTracks().forEach(track => track.stop());
+            warrantyVideo.srcObject = null;
+            warrantyStream = null;
+        }
+    }
+
+    // Upload Warranty Bill
+    function uploadWarrantyBill(event) {
+        const file = event.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const list = document.getElementById('warranty-bill-list');
+                const item = document.createElement('div');
+                item.className = 'warranty-item';
+                item.innerHTML = `
+                    <span>📄 Warranty bill uploaded - Date: ${new Date().toLocaleDateString()}</span>
+                    <button class="btn" onclick="this.parentElement.remove()">Remove</button>
+                `;
+                list.appendChild(item);
+                stopWarrantyCamera();
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    // Camera for e-bill
+    let ebillStream = null;
+    const ebillVideo = document.getElementById('ebill-camera-preview');
+
+    async function startEbillCamera() {
+        if (ebillStream) stopEbillCamera();
+        try {
+            ebillStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            ebillVideo.srcObject = ebillStream;
+        } catch (err) {
+            alert("Error accessing camera: " + err.message);
+        }
+    }
+
+    function stopEbillCamera() {
+        if (ebillStream) {
+            ebillStream.getTracks().forEach(track => track.stop());
+            ebillVideo.srcObject = null;
+            ebillStream = null;
+        }
+    }
+
+    // Scan e-bill and calculate expenses
+    let totalExpenses = 0;
+    function scanEbill(event) {
+        const file = event.target.files[0];
+        if (file) {
+            const amount = Math.floor(Math.random() * 5000) + 200;
+            totalExpenses += amount;
+            document.getElementById('expense-summary').innerText = Monthly Expenses: ₹${totalExpenses};
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const list = document.getElementById('bill-list');
+                const item = document.createElement('div');
+                item.className = 'bill-item';
+                item.innerHTML = `
+                    <span>📄 E-bill scanned - Amount: ₹${amount} - Date: ${new Date().toLocaleDateString()}</span>
+                    <button class="btn" onclick="this.parentElement.remove()">Delete</button>
+                `;
+                list.appendChild(item);
+                stopEbillCamera();
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    // Cleanup
+    window.onbeforeunload = function() {
+        stopWarrantyCamera();
+        stopEbillCamera();
+    };
+</script>
+</body>
+</html>

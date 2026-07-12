@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Dashboard - Inventory & Warranty System</title>
+    
+    <!-- Firebase SDK -->
+    <script type="module" src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+    <script type="module" src="/__/firebase/12.4.0/firebase-auth-compat.js"></script>
+    <script type="module" src="/__/firebase/12.4.0/firebase-firestore-compat.js"></script>
+    <script type="module" src="/__/firebase/12.4.0/firebase-messaging-compat.js"></script>
+    <script type="module" src="/__/firebase/init.js?useEmulator=true"></script>
+
+    <!-- Firebase initialization and notifications -->
+    <script type="module">
+        import { auth, db, initializeNotifications } from './firebase-init.js';
+        
+        // Initialize when the page loads
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Check authentication
+            const user = auth.currentUser;
+            if (!user) {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            try {
+                // Verify user is a customer
+                const userDoc = await db.collection('users').doc(user.uid).get();
+                const userData = userDoc.data();
+                
+                if (!userData || userData.role !== 'customer') {
+                    alert('Access denied. This page is for customers only.');
+                    await auth.signOut();
+                    window.location.href = '/login.html';
+                    return;
+                }
+
+                // Initialize notifications
+                await initializeNotifications();
+                
+                // Load initial data
+                loadUserData();
+            } catch (error) {
+                console.error('Error initializing:', error);
+                alert('Error loading page. Please try again.');
+            }
+        });
+    </script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            width: 90%;
+            max-width: 1000px;
+            margin: 20px auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        h2, h3 { color: #333; }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #eee;
+            border-radius: 8px;
+        }
+        .btn {
+            padding: 10px 15px;
+            background: #2a81ea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .warranty-item, .bill-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .alert {
+            background: #fff3cd;
+            color: #856404;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        #camera-preview {
+            width: 100%;
+            max-height: 300px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        .expense-summary {
+            font-size: 18px;
+            font-weight: bold;
+            color: #28a745;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Customer Dashboard</h2>
+    <p>Welcome! Your warranty and expense data is updated below.</p>
+
+    <!-- CAMERA CAPTURE SECTION -->
+    <div class="section">
+        <h3>📸 Capture Warranty Bill</h3>
+        <video id="camera-preview" autoplay playsinline></video>
+        <button class="btn" onclick="startCamera()">Open Camera</button>
+        <p>Or choose file:</p>
+        <input type="file" accept="image/*" onchange="uploadFromGallery(event)">
+    </div>
+
+    <!-- WARRANTY EXPIRY ALERTS -->
+    <div class="section">
+        <h3>Warranty Updates</h3>
+        <div class="alert">
+            ⚠ Samsung TV (Purchased: 2024-03-10) expires on <strong>2026-03-09</strong>. Renew soon!
+        </div>
+        <div class="alert">
+            ⚠ LG Refrigerator expires on <strong>2025-12-15</strong>. Check renewal options.
+        </div>
+        <div id="warranty-list">
+            <!-- Captured warranties will appear here -->
+        </div>
+    </div>
+
+    <!-- E-BILL CAPTURE VIA CAMERA OR FILE -->
+    <div class="section">
+        <h3>📄 Scan Bill </h3>
+        <video id="ebill-camera-preview" autoplay playsinline></video>
+        <button class="btn" onclick="startEbillCamera()">Open Camera </button>
+        <p>Or upload e-bill:</p>
+        <input type="file" accept="image/*,application/pdf" onchange="scanEbill(event)">
+        <div id="bill-list">
+            <!-- Scanned e-bills will appear here -->
+        </div>
+        <p id="expense-summary" class="expense-summary">Monthly Expenses: ₹0</p>
+    </div>
+</div>
+
+<script>
+    let stream = null;
+    let ebillStream = null;
+    const video = document.getElementById('camera-preview');
+    const ebillVideo = document.getElementById('ebill-camera-preview');
+    const canvas = document.createElement('canvas');
+
+    // Start camera for warranty
+    async function startCamera() {
+        if (stream) stopCamera();
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            video.srcObject = stream;
+        } catch (err) {
+            alert("Error accessing camera: " + err.message);
+        }
+    }
+
+    // Stop warranty camera
+    function stopCamera() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+            stream = null;
+        }
+    }
+
+    // Upload warranty from gallery
+    function uploadFromGallery(event) {
+        const file = event.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const list = document.getElementById('warranty-list');
+                const item = document.createElement('div');
+                item.className = 'warranty-item';
+                item.innerHTML = `
+                    <img src="${e.target.result}" width="80">
+                    <span>Warranty uploaded - Expires: 2026-03-15</span>
+                    <button class="btn" onclick="this.parentElement.remove()">Remove</button>
+                `;
+                list.appendChild(item);
+                stopCamera();
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    // Start camera for e-bill
+    async function startEbillCamera() {
+        if (ebillStream) stopEbillCamera();
+        try {
+            ebillStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            ebillVideo.srcObject = ebillStream;
+        } catch (err) {
+            alert("Error accessing camera: " + err.message);
+        }
+    }
+
+    // Stop e-bill camera
+    function stopEbillCamera() {
+        if (ebillStream) {
+            ebillStream.getTracks().forEach(track => track.stop());
+            ebillVideo.srcObject = null;
+            ebillStream = null;
+        }
+    }
+
+    // Scan e-bill (from camera capture or file upload)
+    let totalExpenses = 0;
+    function scanEbill(event) {
+        const file = event.target.files[0];
+        if (file) {
+            const amount = Math.floor(Math.random() * 1000) + 100;
+            totalExpenses += amount;
+            document.getElementById('expense-summary').innerText = Monthly Expenses: ₹${totalExpenses};
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const list = document.getElementById('bill-list');
+                const item = document.createElement('div');
+                item.className = 'bill-item';
+                item.innerHTML = `
+                    <span>📄 E-bill stored - Amount: ₹${amount} - Date: ${new Date().toLocaleDateString()}</span>
+                    <button class="btn" onclick="this.parentElement.remove()">Delete</button>
+                `;
+                list.appendChild(item);
+                stopEbillCamera();
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    // Optional: Auto-stop camera when navigating away or uploading
+    window.onbeforeunload = function() {
+        stopCamera();
+        stopEbillCamera();
+    };
+</script>
+</body>
+</html>

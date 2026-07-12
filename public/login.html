@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory & Warranty System - Login/Signup</title>
+    <link rel="stylesheet" href="shopkeeper.html">
+    <link rel="stylesheet" href="customer.html">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+            width: 350px;
+            text-align: center;
+        }
+        h2 { color: #333; }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            border-radius: 5px;
+            border: none;
+            background: #2a81ea;
+            color: white;
+            cursor: pointer;
+            margin-bottom: 10px;
+        }
+        .signup-btn {
+            background: #28a745;
+            margin-bottom: 10px;
+        }
+        .link {
+            display: block;
+            margin: 15px 0 0 0;
+            color: #2a81ea;
+            font-size: 15px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .link:hover {
+            text-decoration: underline;
+            color: #14569b;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- LOGIN FORM -->
+    <div id="login-form">
+        <h2>Login</h2>
+        <form id="loginForm" action="dashboard.html" method="POST">
+            <input type="email" name="email" placeholder="Enter Email" required>
+            <input type="password" name="password" placeholder="Enter Password" required>
+            <select id="loginRole" name="role" required>
+                <option value="">-- Select Role --</option>
+                <option value="customer">Customer</option>
+                <option value="shopkeeper">Shopkeeper</option>
+            </select>
+            <button type="submit">Login</button>
+        </form>
+        <span class="link" onclick="showSignup()">Don't have an account? Sign up</span>
+    </div>
+
+    <!-- SIGNUP FORM -->
+    <div id="signup-form" class="hidden">
+        <h2>Sign Up</h2>
+        <form id="signupForm" action="dashboard.html" method="POST">
+            <input type="text" name="name" placeholder="Enter Name" required>
+            <input type="email" name="email" placeholder="Enter Email" required>
+            <input type="password" name="password" placeholder="Enter Password" required>
+            <select id="signupRole" name="role" required>
+                <option value="">-- Select Role --</option>
+                <option value="customer">Customer</option>
+                <option value="shopkeeper">Shopkeeper</option>
+            </select>
+            <button type="submit" class="signup-btn">Sign Up</button>
+        </form>
+        <span class="link" onclick="showLogin()">Already have an account? Login</span>
+    </div>
+</div>
+
+<!-- Firebase App (the core Firebase SDK) -->
+<script type="module">
+    import { auth, db, initializeNotifications } from './firebase-init.js';
+    import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+
+    function showSignup() {
+        document.getElementById('login-form').classList.add('hidden');
+        document.getElementById('signup-form').classList.remove('hidden');
+    }
+
+    function showLogin() {
+        document.getElementById('signup-form').classList.add('hidden');
+        document.getElementById('login-form').classList.remove('hidden');
+    }
+
+    // Handle Login
+    document.getElementById('loginForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const email = e.target.email.value;
+        const password = e.target.password.value;
+        const role = document.getElementById('loginRole').value;
+
+        try {
+            // Sign in with Firebase Auth
+            const userCredential = await signInWithEmailAndPassword(auth, email, password);
+            const user = userCredential.user;
+
+            // Get user's role from Firestore
+            const userDoc = await db.collection('users').doc(user.uid).get();
+            const userData = userDoc.data();
+
+            if (userData && userData.role === role) {
+                // Initialize notifications after successful login
+                await initializeNotifications();
+                
+                // Redirect based on role
+                window.location.href = role === 'shopkeeper' ? 'shopkeeper.html' : 'customer.html';
+            } else {
+                alert('Invalid role for this user');
+                await auth.signOut();
+            }
+        } catch (error) {
+            console.error('Login error:', error);
+            alert('Login failed: ' + error.message);
+        }
+    });
+
+    // Handle Signup
+    document.getElementById('signupForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const email = e.target.email.value;
+        const password = e.target.password.value;
+        const role = document.getElementById('signupRole').value;
+
+        try {
+            // Create user with Firebase Auth
+            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            const user = userCredential.user;
+
+            // Save additional user data to Firestore
+            await db.collection('users').doc(user.uid).set({
+                email: email,
+                role: role,
+                createdAt: new Date()
+            });
+
+            // Initialize notifications after successful signup
+            await initializeNotifications();
+
+            // Redirect based on role
+            window.location.href = role === 'shopkeeper' ? 'shopkeeper.html' : 'customer.html';
+        } catch (error) {
+            console.error('Signup error:', error);
+            alert('Signup failed: ' + error.message);
+        }
+    });
+</script>
+</body>
+</html>
